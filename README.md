@@ -1,4 +1,4 @@
-# dsgate — a pre-training gate for detection datasets
+# dsgate — a pre-training gate for detection, segmentation and classification datasets
 
 `dsgate check <dataset>` audits a YOLO-format dataset before you spend GPU hours on it, writes an
 HTML + JSON report, and **exits 1 (BLOCKED) if anything would make the run's numbers lie**:
@@ -54,8 +54,10 @@ FAIL, and a check whose inputs are missing reports SKIP instead of quietly passi
 ```
 <root>/data.yaml            names: [...]
 <root>/images/<split>/*.jpg  train / val / test
-<root>/labels/<split>/*.txt  "cls cx cy w h" (normalised)
+<root>/labels/<split>/*.txt  "cls cx cy w h" (normalised), or an outline "cls x1 y1 x2 y2 x3 y3 ..."
 ```
+Classification uses one folder per class and no label files: `<root>/<split>/<class name>/*.jpg`.
+Outlines are checked through the box around them.
 Tiles are grouped into source frames by stripping `--frame-regex` (default `_<x>_<y>` tile offsets).
 An optional `--manifest` CSV (`frame`, optional `tile`, `capture_time`, `lat`, `lon`) enables the
 time/GPS checks.

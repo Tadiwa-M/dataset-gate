@@ -157,7 +157,7 @@ def check_class_map(ds: Dataset, opts: dict) -> Result:
             except Exception:  # noqa: BLE001 — unreadable images are the `images` check's finding
                 continue
             W, H = im.size
-            s = max(b.w * W, b.h * H) * 3 + 24
+            s = max(W, H) if ds.folders else max(b.w * W, b.h * H) * 3 + 24
             cx, cy = b.cx * W, b.cy * H
             crop = im.crop((cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2)).resize((C, C))
             k_ = C / s
