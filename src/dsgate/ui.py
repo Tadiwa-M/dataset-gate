@@ -115,57 +115,45 @@ def _run(kind: str, p: dict):
 
 
 PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>Dataset Gate</title><style>""" + KIT_CSS + """
-.logo{background:#16805f}
-</style></head><body>
-<header class="top"><div class="brand"><span class="logo">✓</span>Dataset Gate</div>
-<span class="hint">checks a detection dataset before anyone trains on it · runs locally</span>
-<span style="margin-left:auto" id="rulesChip" class="pill info"></span></header>
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Dataset Gate</title><style>""" + KIT_CSS + """</style></head><body>
+<header class="top"><div class="brand">Dataset Gate</div>
+<span class="hint push" id="rulesChip"></span></header>
 <div class="wrap"><main>
 <div class="card now" id="now" hidden></div>
-<div class="card"><h2>Dataset</h2><p class="m">The agent looks at the folder, picks the checks, reads the evidence for anything
-that fails and writes a fix plan. The verdict is computed by code, never by the model.</p>
-<label>Dataset folder (data.yaml, images/, labels/)</label><div class="drop" id="dz-dataset"><input id="dataset" placeholder="C:\\path\\to\\dataset"></div>
-<div class="g2"><div><label>Manifest CSV <span class="hint">optional: frame, capture_time, lat, lon, task</span></label><div class="drop" id="dz-manifest"><input id="manifest"></div></div>
-<div><label>Detector .pt <span class="hint">optional: missing-label and class-swap checks</span></label><div class="drop" id="dz-model"><input id="model"></div></div></div>
-<details style="margin-top:10px"><summary>advanced</summary><div class="g2"><div><label>Local LLM (Ollama)</label><input id="llm" value="qwen2.5:3b"></div>
+<div class="card"><h2>Is this dataset safe to train on?</h2><p class="m">The agent picks the checks, reads the evidence for anything that fails and
+writes a fix plan. The verdict is computed by code, never by the model.</p>
+<label for="dataset">Dataset folder <span class="hint">labelled images: data.yaml, images/, labels/</span></label><div class="drop" id="dz-dataset"><input id="dataset" placeholder="C:\\path\\to\\dataset"></div>
+<div class="g2"><div><label for="manifest">Manifest CSV <span class="hint">optional: frame, capture_time, lat, lon, task</span></label><div class="drop" id="dz-manifest"><input id="manifest"></div></div>
+<div><label for="model">Detector .pt <span class="hint">optional: missing-label and class-swap checks</span></label><div class="drop" id="dz-model"><input id="model"></div></div></div>
+<details class="group"><summary>Advanced</summary><div class="g2"><div><label>Local LLM (Ollama)</label><input id="llm" value="qwen2.5:3b"></div>
 <div><label>Report folder <span class="hint">default: &lt;dataset&gt;/_dsgate</span></label><input id="out"></div></div></details>
+<div class="formerr" id="formErr" role="alert" hidden></div>
 <button class="btn" onclick="go('agent')">Run the agent</button><button class="btn sec" onclick="go('check')">Quick check (no LLM)</button>
 <button class="btn sec" onclick="go('bench')">Benchmark: plant faults</button></div>
 <div class="card" id="result" hidden></div>
 </main>
-<aside class="side"><div class="card"><h2>Activity</h2><div class="feedtools"><button class="on" onclick="Kit.filterFeed($('feed'),'all',this)">all</button>
-<button onclick="Kit.filterFeed($('feed'),'data',this)">agent</button><button onclick="Kit.filterFeed($('feed'),'you',this)">you</button></div>
+<aside class="side"><div class="card"><h2>Activity</h2><div class="feedtools"><button class="on" onclick="Kit.filterFeed($('feed'),'all',this)">All</button>
+<button onclick="Kit.filterFeed($('feed'),'data',this)">Agent</button><button onclick="Kit.filterFeed($('feed'),'you',this)">You</button></div>
 <div class="feed" id="feed"><div class="m">Every step shows up here as it happens.</div></div></div>
 <div class="card" id="rulesCard" hidden><h2>Your rules</h2><p class="hint" id="rulesPath"></p><div id="rulesList"></div></div></aside></div>
 <script>""" + KIT_JS + """
 const $ = id => document.getElementById(id), esc = Kit.esc, NAMES = {data:"Data agent", you:"You", ui:"Console"};
 const F = ["dataset","manifest","model","llm","out"];
-Kit.onToast(t => { const d=document.createElement("div"); d.className="ev warn bad"; d.innerHTML=`<span class="ic">!</span><div class="tx">${esc(t)}</div>`; $("feed").appendChild(d); $("feed").scrollTop=1e9; });
+Kit.onToast(t => { $("formErr").textContent = t + (/no images\\/ folder/.test(t) ? " Raw photos won't work here: this checks images that already have labels." : ""); $("formErr").hidden = false; });
 try { const s = JSON.parse(localStorage.getItem("dsgate-form") || "{}"); for (const k of F) if (s[k]) $(k).value = s[k]; } catch (e) {}
 function save(){ try { const s={}; for (const k of F) s[k]=$(k).value; localStorage.setItem("dsgate-form", JSON.stringify(s)); } catch (e) {} }
 document.querySelectorAll("input").forEach(e => e.addEventListener("change", save));
 Kit.dropField($("dz-dataset"), "dataset"); Kit.dropField($("dz-manifest"), "csv"); Kit.dropField($("dz-model"), "pt");
-async function go(kind){ save(); const b = {kind}; for (const k of F) b[k] = $(k).value.trim();
+async function go(kind){ save(); $("formErr").hidden = true; const b = {kind}; for (const k of F) b[k] = $(k).value.trim();
   if (!b.dataset) return Kit.api("/api/run", b); await Kit.api("/api/run", b); poll(); }
-function resultHtml(R){
-  const rows = R.results.map(r => `<div class="row"><span class="pill ${r.status}">${r.status}</span><div><b>${esc(r.check)}</b> — ${esc(r.summary)}
-    ${r.details && Object.keys(r.details).length ? `<details><summary>evidence</summary><pre>${esc(JSON.stringify(r.details,null,1)).slice(0,4000)}</pre></details>` : ""}
-    ${(r.artifacts||[]).filter(a => /\\.(jpg|png)$/i.test(a)).map(a => `<img class="sheet" loading="lazy" src="/out/${encodeURIComponent(a)}?t=${Date.now()}" alt="${esc(r.check)} sheet">`).join("")}</div></div>`).join("");
-  const v = String(R.verdict||""), cls = v.startsWith("BLOCKED") ? "BLOCKED" : v.startsWith("PASSED") ? "PASSED" : "";
-  return `<div class="verdict ${cls}">${esc(v)}</div><div class="m">${esc(R.dataset)} · <a href="/out/report.html" target="_blank">full report</a></div>
-    ${cls==="BLOCKED" ? `<div class="note">Training is blocked until the FAIL items are fixed.</div>` : ""}
-    ${R.rules_applied.map(n => `<div class="rule">Your rule applied: ${esc(n)}</div>`).join("")}
-    ${R.explanation ? `<h3>The agent's explanation</h3><pre>${esc(R.explanation)}</pre>` : ""}
-    ${R.fix_plan ? `<details><summary>fix plan (proposed, not applied)</summary><pre>${esc(R.fix_plan)}</pre></details>` : ""}
-    <h3>Checks</h3>${rows}`; }
+const resultHtml = R => Kit.resultHtml(R, a => `/out/${encodeURIComponent(a)}?t=${Date.now()}`, `<p><a href="/out/report.html" target="_blank">Open the full report</a></p>`);
 let lastRes = "", timer = null;
 async function poll(){ clearTimeout(timer); const j = await Kit.api("/api/state");
   if (j) { Kit.renderNow($("now"), j.now, NAMES, j.cancelling); Kit.renderFeed($("feed"), j.activity, NAMES);
     document.querySelectorAll("main .btn").forEach(b => { if (!b.closest(".now")) b.disabled = !!j.busy; });
     const key = JSON.stringify([j.result.verdict, j.result.out, j.result.results.length, j.result.explanation.length]);
     if (j.result.out && key !== lastRes) { lastRes = key; $("result").hidden = false; $("result").innerHTML = resultHtml(j.result); }
-    $("rulesChip").textContent = j.rules.name ? "rules: " + j.rules.name : "no rules file";
+    $("rulesChip").textContent = j.rules.name ? "Rules: " + j.rules.name : "No rules file";
     $("rulesCard").hidden = !j.rules.lines.length; $("rulesPath").textContent = j.rules.path || "";
     $("rulesList").innerHTML = j.rules.lines.map(l => `<div class="rule">${esc(l)}</div>`).join(""); }
   timer = setTimeout(poll, j && j.busy ? 600 : 2500); }

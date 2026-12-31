@@ -160,65 +160,82 @@ def finish_upload(home: Path, upload_id: str, want: str) -> dict:
 
 # ── browser side ─────────────────────────────────────────────────────────────
 KIT_CSS = r"""
-:root{--bg:#f5f4f0;--fg:#1b1b19;--muted:#6f6c65;--line:#e1ded6;--card:#fff;--soft:#efede7;--acc:#2a57cf;--accfg:#fff;--accsoft:#e6ecfb;
---ok:#2c7a45;--oksoft:#e3f1e7;--warn:#9a6a0c;--warnsoft:#f8eed9;--bad:#b3261e;--badsoft:#f9e3e1;--shadow:0 1px 2px rgba(0,0,0,.05),0 4px 14px rgba(0,0,0,.04)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121316;--fg:#e9e7e2;--muted:#9b988f;--line:#2b2d32;--card:#1b1d21;--soft:#23252a;--acc:#86a8ff;--accfg:#0d1220;--accsoft:#1f2840;
---ok:#6cc58a;--oksoft:#18301f;--warn:#e0b252;--warnsoft:#33280f;--bad:#ff8a80;--badsoft:#3a1a18;--shadow:none}}
-:root[data-theme="dark"]{--bg:#121316;--fg:#e9e7e2;--muted:#9b988f;--line:#2b2d32;--card:#1b1d21;--soft:#23252a;--acc:#86a8ff;--accfg:#0d1220;--accsoft:#1f2840;
---ok:#6cc58a;--oksoft:#18301f;--warn:#e0b252;--warnsoft:#33280f;--bad:#ff8a80;--badsoft:#3a1a18;--shadow:none}
-*{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--fg);font:14.5px/1.55 "Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif}
-header.top{display:flex;align-items:center;gap:12px;padding:10px 18px;border-bottom:1px solid var(--line);background:var(--card);position:sticky;top:0;z-index:5;flex-wrap:wrap}
-.brand{display:flex;align-items:center;gap:10px;font-weight:650;font-size:16px} .logo{width:26px;height:26px;border-radius:7px;display:grid;place-items:center;color:#fff;font-size:14px}
-.wrap{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:18px;padding:18px;max-width:1440px;margin:0 auto}
-@media (max-width:1000px){.wrap{grid-template-columns:1fr}} .side{position:sticky;top:64px;align-self:start}
-@media (max-width:1000px){.side{position:static}}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px;box-shadow:var(--shadow)}
-h2{font-size:16.5px;margin:0 0 6px;font-weight:650} h3{font-size:14px;margin:14px 0 6px} .m{color:var(--muted)} .hint{font-size:12px;color:var(--muted)}
-label{display:block;font-size:12.5px;color:var(--muted);margin:12px 0 4px;font-weight:550}
-input,select,textarea{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--fg);font:inherit}
-input:focus,select:focus{outline:2px solid var(--accsoft);border-color:var(--acc)}
-.g2{display:grid;grid-template-columns:1fr 1fr;gap:12px} .g3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
-@media (max-width:680px){.g2,.g3{grid-template-columns:1fr}}
-.btn{display:inline-flex;align-items:center;gap:7px;margin:14px 8px 0 0;padding:9px 16px;border-radius:9px;border:1px solid var(--acc);background:var(--acc);color:var(--accfg);font:inherit;font-weight:600;cursor:pointer}
-.btn.sec{background:transparent;color:var(--fg);border-color:var(--line);font-weight:550} .btn.danger{background:var(--bad);border-color:var(--bad);color:#fff}
-.btn.small{padding:5px 11px;margin:0;font-size:13px} .btn:disabled{opacity:.45;cursor:not-allowed}
-.pill{display:inline-block;min-width:48px;text-align:center;border-radius:999px;font-size:11.5px;font-weight:650;padding:1px 9px;margin-right:8px}
-.PASS,.PASSED,.finished,.good{background:var(--oksoft);color:var(--ok)} .WARN,.warn{background:var(--warnsoft);color:var(--warn)}
-.FAIL,.BLOCKED,.failed,.blocked,.bad{background:var(--badsoft);color:var(--bad)} .SKIP,.not,.info{background:var(--soft);color:var(--muted)} .running{background:var(--accsoft);color:var(--acc)}
-details summary{cursor:pointer;color:var(--muted);font-size:12.5px} pre{white-space:pre-wrap;font:12px/1.5 ui-monospace,Consolas,monospace;margin:6px 0 0}
-.note{border-left:3px solid var(--warn);padding:7px 11px;background:var(--warnsoft);border-radius:8px;font-size:13px;margin:8px 0}
-.rule{border-left:3px solid var(--acc);padding:7px 11px;background:var(--accsoft);border-radius:8px;font-size:13px;margin:8px 0}
-dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);max-width:540px;width:92vw;padding:20px} dialog::backdrop{background:rgba(0,0,0,.45)}
-/* now card */
-.now{border:1px solid var(--acc);background:linear-gradient(0deg,var(--card),var(--accsoft));}
-.now .head{display:flex;align-items:center;gap:10px;flex-wrap:wrap} .now .who{font-weight:650}
-.pulse{width:9px;height:9px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 0 var(--acc);animation:pu 1.4s infinite}
-@keyframes pu{0%{box-shadow:0 0 0 0 rgba(42,87,207,.5)}100%{box-shadow:0 0 0 9px rgba(42,87,207,0)}}
-.stepper{display:flex;gap:4px;margin:12px 0 8px;flex-wrap:wrap} .stepper span{flex:1;min-width:84px;text-align:center;font-size:12px;padding:5px 6px;border-radius:7px;background:var(--soft);color:var(--muted)}
-.stepper span.done{background:var(--oksoft);color:var(--ok)} .stepper span.on{background:var(--acc);color:var(--accfg);font-weight:650}
-.now .doing{font-size:14px} .think{font:12px/1.45 ui-monospace,Consolas,monospace;color:var(--muted);background:var(--soft);border-radius:8px;padding:7px 9px;margin-top:8px;max-height:90px;overflow:hidden;white-space:pre-wrap}
-.quote{border-left:3px solid var(--acc);padding:4px 10px;margin-top:8px;font-style:italic}
-/* feed */
-.feedtools{display:flex;gap:6px;margin:6px 0 8px} .feedtools button{border:1px solid var(--line);background:transparent;color:var(--muted);border-radius:999px;padding:2px 10px;font:inherit;font-size:12px;cursor:pointer}
-.feedtools button.on{background:var(--soft);color:var(--fg)}
-.feed{max-height:calc(100vh - 190px);overflow:auto;font-size:13px} .ev{display:grid;grid-template-columns:18px minmax(0,1fr);gap:6px;padding:6px 0;border-bottom:1px solid var(--line)}
-.ev .ic{font-size:12px;text-align:center;color:var(--muted)} .ev .meta{font-size:11px;color:var(--muted)} .ev.reason .tx{font-style:italic}
-.ev.warn .tx{color:var(--warn)} .ev.bad .tx{color:var(--bad)} .ev.good .tx{color:var(--ok)} .ev.you .tx{font-weight:600} .ev.tool .tx{font-family:ui-monospace,Consolas,monospace;font-size:12px}
-/* drop fields */
-.drop{border:1.5px dashed var(--line);border-radius:12px;padding:10px;transition:.15s;background:var(--card)}
-.drop.over{border-color:var(--acc);background:var(--accsoft)} .drop .dz{display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--muted);margin-top:7px;flex-wrap:wrap}
-.drop .dz b{color:var(--fg);font-weight:600} .drop .dz a{color:var(--acc);cursor:pointer;text-decoration:underline}
-.bar{height:5px;border-radius:9px;background:var(--soft);overflow:hidden;margin-top:7px} .bar i{display:block;height:100%;background:var(--acc);width:0;transition:width .2s}
-.verdict{font-size:24px;font-weight:750;letter-spacing:-.01em} .verdict.PASSED{background:none;color:var(--ok)} .verdict.BLOCKED{background:none;color:var(--bad)}
-.row{display:flex;align-items:flex-start;gap:4px;padding:9px 0;border-bottom:1px solid var(--line)} .row:last-child{border:0}
-img.sheet{max-width:100%;border:1px solid var(--line);border-radius:9px;margin-top:8px}
+:root{color-scheme:light;--bg:#fff;--fg:#1a1c1f;--muted:#62676f;--line:#dfe1e4;--soft:#f5f6f7;--field:#fff;--edge:#b9bdc4;--acc:#1c5d99;--sel:#e8f0f7;--ok:#1d7044;--warn:#8a5a00;--bad:#b42318;--btn:#1a1c1f;--btnfg:#fff}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#16181b;--fg:#e4e6e9;--muted:#9a9fa8;--line:#2c2f34;--soft:#1e2125;--field:#1b1d21;--edge:#4a4f57;--acc:#7db4e3;--sel:#1d2a36;--ok:#6fbf8f;--warn:#d9a94a;--bad:#f0857b;--btn:#e4e6e9;--btnfg:#16181b}
+*{box-sizing:border-box} [hidden]{display:none!important}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--fg);font:14px/1.55 "Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif}
+a{color:var(--acc);text-underline-offset:2px} :focus-visible{outline:2px solid var(--acc);outline-offset:2px} code{font-family:"Cascadia Mono",ui-monospace,Consolas,monospace;font-size:12px}
+header.top{display:flex;align-items:center;gap:0 24px;min-height:52px;padding:0 28px;border-bottom:1px solid var(--line);background:var(--bg);position:sticky;top:0;z-index:5;flex-wrap:wrap}
+.brand{font-weight:650;font-size:15px} .push{margin-left:auto}
+.linkbtn{border:0;background:none;padding:4px 0;color:var(--muted);font:inherit;font-size:13px;cursor:pointer} .linkbtn:hover{color:var(--fg);text-decoration:underline;text-underline-offset:3px}
+.tabs{display:flex;gap:24px} .tabs button{border:0;border-bottom:2px solid transparent;background:none;color:var(--muted);padding:15px 0 13px;font:inherit;cursor:pointer} .tabs button:hover{color:var(--fg)} .tabs button.on{color:var(--fg);border-color:var(--fg);font-weight:600}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 380px;max-width:1440px;margin:0 auto;min-height:calc(100vh - 53px)}
+main{padding:0 36px 48px 28px} .side{border-left:1px solid var(--line);padding:0 28px 48px}
+@media (max-width:1000px){.wrap{grid-template-columns:minmax(0,1fr)} main{padding:0 20px 24px} .side{border-left:0;border-top:1px solid var(--line);padding:0 20px 32px} header.top{padding:0 20px}}
+.card{padding:26px 0} .card+.card{border-top:1px solid var(--line)} .now[hidden]+.card{border-top:0}
+h2{font-size:18px;line-height:1.35;margin:0 0 4px;font-weight:650;letter-spacing:-.005em} .side h2{font-size:14px} h3{font-size:14px;margin:28px 0 4px;font-weight:650} .m{color:var(--muted)} p.m{margin:0 0 4px;max-width:68ch} .hint{font-size:12.5px;color:var(--muted);font-weight:400}
+label{display:block;font-size:13px;margin:18px 0 5px;font-weight:600}
+input,select,textarea{width:100%;height:36px;padding:0 10px;border:1px solid var(--edge);border-radius:3px;background:var(--field);color:var(--fg);font:inherit} input::placeholder{color:var(--muted)} input[type=checkbox]{height:auto}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--acc);outline-offset:-1px;border-color:var(--acc)}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:0 24px} .g3{display:grid;grid-template-columns:repeat(3,1fr);gap:0 24px}
+@media (max-width:680px){.g2,.g3{grid-template-columns:minmax(0,1fr)}}
+.btn{display:inline-flex;align-items:center;height:36px;margin:22px 10px 0 0;padding:0 16px;border-radius:3px;border:1px solid var(--btn);background:var(--btn);color:var(--btnfg);font:inherit;font-weight:600;cursor:pointer} .btn:hover:not(:disabled){opacity:.86}
+.btn.sec{background:none;color:var(--fg);border-color:var(--edge);font-weight:400} .btn.sec:hover:not(:disabled){background:var(--soft);opacity:1} .btn.danger{background:none;border-color:var(--bad);color:var(--bad)}
+.btn.small{height:28px;padding:0 12px;margin:0;font-size:13px} .btn:disabled{opacity:.4;cursor:default}
+.st{font-size:12.5px;font-weight:650;color:var(--muted)} .st.PASS,.st.PASSED,.st.finished,.st.good{color:var(--ok)} .st.WARN,.st.not{color:var(--warn)} .st.FAIL,.st.BLOCKED,.st.failed,.st.blocked{color:var(--bad)} .st.LOOK,.st.running{color:var(--acc)}
+details summary{cursor:pointer;color:var(--muted);font-size:13px;width:fit-content} details summary:hover{color:var(--fg)} details.group{margin-top:20px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.55 "Cascadia Mono",ui-monospace,Consolas,monospace;margin:6px 0 0} details>pre{background:var(--soft);padding:10px 12px;max-height:320px;overflow:auto}
+.note{color:var(--warn);margin:12px 0} .rule{padding:7px 0;border-bottom:1px solid var(--line);font-size:13px} .rule:last-child{border:0} #rulesPath{overflow-wrap:anywhere;margin:0 0 6px} .formerr{color:var(--bad);margin-top:18px;overflow-wrap:anywhere}
+dialog{border:1px solid var(--edge);border-radius:4px;background:var(--bg);color:var(--fg);max-width:540px;width:92vw;padding:24px} dialog::backdrop{background:rgba(0,0,0,.5)}
+/* what is running now */
+.now .head{display:flex;align-items:baseline;gap:8px} .now .who{font-weight:650;font-size:18px} .now .head .btn{margin-left:auto}
+.stepper{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;margin:16px 0 14px} .stepper span{font-size:12.5px;padding-top:7px;border-top:2px solid var(--line);color:var(--muted)}
+.stepper span.done{border-color:var(--fg)} .stepper span.on{border-color:var(--acc);color:var(--fg);font-weight:650}
+@media (max-width:680px){.stepper{grid-auto-flow:row;grid-template-columns:repeat(3,1fr)}}
+.think{font:12px/1.5 "Cascadia Mono",ui-monospace,Consolas,monospace;color:var(--muted);margin-top:8px;max-height:92px;overflow:hidden;white-space:pre-wrap} .quote{margin-top:8px;color:var(--muted);max-width:76ch}
+/* activity log */
+.feedtools{display:flex;gap:16px;margin:6px 0 8px} .feedtools button{border:0;background:none;color:var(--muted);padding:2px 0;font:inherit;font-size:13px;cursor:pointer} .feedtools button:hover{color:var(--fg)} .feedtools button.on{color:var(--fg);text-decoration:underline;text-underline-offset:5px}
+.feed{max-height:calc(100vh - 190px);overflow:auto;font-size:13px;scrollbar-width:thin;scrollbar-color:var(--edge) transparent} .ev{display:grid;grid-template-columns:58px minmax(0,1fr);gap:4px;padding:5px 0} .ev .t{color:var(--muted);font-size:12px;line-height:20px;font-variant-numeric:tabular-nums} .ev .tx{overflow-wrap:anywhere}
+.ev.stage .tx,.ev.reason .tx{color:var(--muted)} .ev.warn .tx{color:var(--warn)} .ev.bad .tx{color:var(--bad)} .ev.good .tx{color:var(--ok)} .ev.you .tx{font-weight:600} .ev.tool .tx{font-family:"Cascadia Mono",ui-monospace,Consolas,monospace;font-size:12px}
+/* path fields: type, browse or drop */
+.drop{display:grid;grid-template-columns:minmax(0,1fr) auto} .drop input{border-radius:3px 0 0 3px} .drop .browse{border:1px solid var(--edge);border-left:0;border-radius:0 3px 3px 0;background:var(--soft);color:var(--fg);padding:0 14px;font:inherit;font-size:13px;cursor:pointer} .drop .browse:hover{background:var(--line)}
+.drop .dz,.drop .bar{grid-column:1/-1} .drop .dz{font-size:12.5px;color:var(--muted);margin-top:5px} .drop.over{outline:2px solid var(--acc);outline-offset:4px;background:var(--sel)}
+.bar{height:3px;background:var(--line);margin-top:6px} .bar i{display:block;height:100%;background:var(--acc);width:0}
+/* results */
+.verdict{font-size:26px;font-weight:650;letter-spacing:-.01em;line-height:1.3} .verdict.PASSED{color:var(--ok)} .verdict.BLOCKED{color:var(--bad)}
+.legend{display:flex;gap:28px;flex-wrap:wrap;margin-top:14px;color:var(--muted)} .legend b{color:var(--fg);font-variant-numeric:tabular-nums}
+.row{display:grid;grid-template-columns:52px minmax(0,1fr);padding:12px 0;border-bottom:1px solid var(--line)} .row:last-child{border:0} .row .st{line-height:22px} .row .nm{font-weight:600} .row .nm code{color:var(--muted);font-weight:400;margin-left:6px}
+.md{max-width:76ch} .md p{margin:8px 0} .md ul,.md ol{margin:8px 0;padding-left:20px} .md li{margin:4px 0}
+img.sheet{display:block;width:100%;margin-top:12px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 """
 
 KIT_JS = r"""
 const Kit = (() => {
   const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-  const ICON = {stage:"◆", tool:"→", result:"✓", reason:"“", warn:"!", you:"●", note:"·"};
-  let feedFilter = "all", seen = 0, toastFn = null;
+  let feedFilter = "all", seen = 0, lastWho = "", toastFn = null;
+  // night mode: follows the system until the button is used, then remembers the choice
+  const root = document.documentElement, sys = matchMedia("(prefers-color-scheme: dark)");
+  const saved = () => { try { return localStorage.getItem("kit-theme"); } catch (e) { return null; } };
+  const themeBtn = document.createElement("button"); themeBtn.className = "linkbtn"; themeBtn.id = "themeBtn"; themeBtn.type = "button";
+  function applyTheme() { const dark = (saved() || (sys.matches ? "dark" : "light")) === "dark"; root.dataset.theme = dark ? "dark" : "light";
+    themeBtn.textContent = dark ? "Day mode" : "Night mode"; }
+  themeBtn.onclick = () => { const next = root.dataset.theme === "dark" ? "light" : "dark"; try { localStorage.setItem("kit-theme", next); } catch (e) {} applyTheme(); if (!saved()) root.dataset.theme = next; };
+  sys.addEventListener("change", applyTheme); applyTheme();
+  const bar = document.querySelector("header.top"); if (bar) bar.appendChild(themeBtn);
+  // the small model writes light markdown: escape first, then format only bold, code and lists
+  function md(s) {
+    const inline = t => t.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>");
+    let out = "", list = "";
+    const close = () => { if (list) out += `</${list}>`; list = ""; };
+    for (const raw of esc(String(s ?? "").replace(/\\u([0-9a-f]{4})/gi, (_, h) => String.fromCharCode(parseInt(h, 16)))).split("\n")) {
+      const t = raw.trim(), m = t.match(/^(?:([-*])|(\d+)[.)])\s+(.*)/);
+      if (!t || /^```/.test(t)) continue;
+      if (m) { const k = m[1] ? "ul" : "ol"; if (list !== k) { close(); out += k === "ol" ? `<ol start="${m[2]}">` : "<ul>"; list = k; } out += `<li>${inline(m[3])}</li>`; }
+      else { close(); out += `<p>${inline(t.replace(/^#+\s*/, ""))}</p>`; }
+    }
+    close(); return `<div class="md">${out}</div>`;
+  }
   async function api(path, body) {
     const r = await fetch(path, body === undefined ? {} : {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
     const j = await r.json().catch(() => ({error:"bad response"}));
@@ -231,15 +248,15 @@ const Kit = (() => {
     if (!now) { el.hidden = true; el.innerHTML = ""; return; }
     el.hidden = false;
     const i = Math.max(0, now.stages.indexOf(now.stage));
-    const steps = now.stages.map((s, k) => `<span class="${k < i ? "done" : k === i ? "on" : ""}">${k < i ? "✓ " : ""}${esc(s)}</span>`).join("");
+    const steps = now.stages.map((s, k) => `<span class="${k < i ? "done" : k === i ? "on" : ""}">${esc(s)}</span>`).join("");
     const th = now.thinking;
-    el.innerHTML = `<div class="head"><span class="pulse"></span><span class="who">${esc(names[now.agent] || now.agent)}</span>
-      <span class="m">· ${esc(now.job)} · ${fmtS(now.elapsed)}</span><span style="margin-left:auto"></span>
+    el.innerHTML = `<div class="head"><span class="who">${esc(names[now.agent] || now.agent)}</span>
+      <span class="m">${esc(now.job)}, ${fmtS(now.elapsed)}</span>
       ${now.cancellable ? `<button class="btn danger small" ${cancelling ? "disabled" : ""} onclick="Kit.cancel()">${cancelling ? "Stopping…" : "Stop"}</button>` : ""}</div>
       <div class="stepper">${steps}</div>
-      <div class="doing"><b>Now:</b> ${esc(now.text || now.stage)}</div>
-      ${th ? `<div class="hint">the model is writing · ${fmtS(th.seconds)} · ${th.tokens} tokens</div>${th.text ? `<div class="think">${esc(th.text.slice(-300))}</div>` : ""}` : ""}
-      ${now.reason ? `<div class="quote"><span class="hint">its reasoning:</span> ${esc(now.reason)}</div>` : ""}`;
+      <div class="doing">${esc(now.text || now.stage)}</div>
+      ${th ? `<div class="hint">The model is writing (${fmtS(th.seconds)}, ${th.tokens} tokens)</div>${th.text ? `<div class="think">${esc(th.text.slice(-300))}</div>` : ""}` : ""}
+      ${now.reason ? `<div class="quote">Its reasoning: ${esc(now.reason)}</div>` : ""}`;
   }
   async function cancel() { await api("/api/cancel", {}); }
   function renderFeed(el, activity, names) {
@@ -251,7 +268,8 @@ const Kit = (() => {
     for (const e of fresh) {
       const d = document.createElement("div");
       d.className = `ev ${e.kind} ${e.level}`; d.dataset.agent = e.agent;
-      d.innerHTML = `<span class="ic">${ICON[e.kind] || "·"}</span><div><div class="meta">${e.t} · ${esc(names[e.agent] || e.agent)}</div><div class="tx">${esc(e.text)}</div></div>`;
+      const who = e.agent !== lastWho && Object.keys(names).length > 3 ? (names[e.agent] || e.agent) + ": " : ""; lastWho = e.agent;
+      d.innerHTML = `<span class="t">${esc(e.t)}</span><div class="tx">${esc(who + (e.kind === "tool" ? e.text.replace(/^agent → /, "") : e.text))}</div>`;
       d.hidden = feedFilter !== "all" && feedFilter !== e.agent;
       el.appendChild(d);
     }
@@ -284,17 +302,17 @@ const Kit = (() => {
     msg.textContent = "unpacking…";
     const j = await api("/api/upload/done", {id, want});
     zone.querySelector(".bar").hidden = true;
-    if (j) { input.value = j.path; input.dispatchEvent(new Event("change")); msg.textContent = `✓ copied ${j.files} file(s) into the console's uploads folder`; if (onDone) onDone(j.path); }
+    if (j) { input.value = j.path; input.dispatchEvent(new Event("change")); msg.textContent = `Copied ${j.files} file(s) into the console's uploads folder`; if (onDone) onDone(j.path); }
     else msg.textContent = "could not use what you dropped";
   }
   function dropField(zone, want, onDone) {
     const input = zone.querySelector("input");
     const what = want === "dataset" ? "a dataset folder or .zip" : want === "csv" ? "a .csv" : "a .pt file";
-    zone.insertAdjacentHTML("beforeend", `<div class="dz"><span>⇪ <b>Drop ${what} here</b> · <a>browse</a> · or paste a path above (nothing is copied)</span><span class="msg"></span></div><div class="bar" hidden><i></i></div>`);
+    zone.insertAdjacentHTML("beforeend", `<button type="button" class="browse">Browse</button><div class="dz"><span class="msg">Or drop ${what} here.</span></div><div class="bar" hidden><i></i></div>`);
     const picker = document.createElement("input"); picker.type = "file"; picker.hidden = true;
     if (want === "dataset") picker.webkitdirectory = true; else picker.accept = want === "csv" ? ".csv" : ".pt";
     zone.appendChild(picker);
-    zone.querySelector(".dz a").onclick = () => picker.click();
+    zone.querySelector(".browse").onclick = () => picker.click();
     picker.onchange = () => { const files = [...picker.files].map(f => ({f, rel: f.webkitRelativePath || f.name})); if (files.length) upload(files, want, zone, input, onDone); };
     zone.addEventListener("dragover", e => { e.preventDefault(); zone.classList.add("over"); });
     zone.addEventListener("dragleave", () => zone.classList.remove("over"));
@@ -305,6 +323,30 @@ const Kit = (() => {
       if (!files.length) { zone.querySelector(".msg").textContent = "nothing to upload"; return; }
       upload(files, want, zone, input, onDone); });
   }
-  return {esc, api, onToast, renderNow, renderFeed, filterFeed, dropField, cancel, fmtS};
+  // one way to show check results, used by both consoles
+  const TITLE = {structure:"Folder structure", images:"Broken images", image_sizes:"Image sizes", labels:"Label files", class_balance:"Every class in every split", empty_ratio:"Share of empty images",
+ class_map:"Class names", group_leakage:"Same frame in two splits", tile_overlap:"Overlapping tiles", time_leakage:"Frames too close in time", gps_leakage:"Frames too close on the ground",
+ duplicates:"Duplicate images", negatives_source:"Where empty images came from", missing_labels:"Missing labels", class_agreement:"Swapped class names"};
+  const isImg = a => /\.(jpg|png)$/i.test(a);
+  function rowHtml(r, img, look) { return `<div class="row"><span class="st ${look ? "LOOK" : r.status}">${look ? "Look" : r.status.charAt(0) + r.status.slice(1).toLowerCase()}</span><div><div class="nm">${esc(TITLE[r.check] || r.check)}<code>${esc(r.check)}</code></div><div>${esc(r.summary)}</div>
+    ${r.details && Object.keys(r.details).length ? `<details><summary>Evidence</summary><pre>${esc(JSON.stringify(r.details, null, 1).slice(0, 4000))}</pre></details>` : ""}
+    ${(r.artifacts || []).filter(isImg).map(a => `<img class="sheet" loading="lazy" src="${esc(img(a))}" alt="${esc(r.check)} sample sheet">`).join("")}</div></div>`; }
+  function resultHtml(R, img, extra) {
+    const by = s => R.results.filter(r => r.status === s), n = s => by(s).length;
+    const look = by("PASS").filter(r => (r.artifacts || []).some(isImg)), quiet = by("PASS").filter(r => !look.includes(r)), fix = by("FAIL").concat(by("WARN"));
+    const v = String(R.verdict || ""), cls = v.startsWith("BLOCKED") ? "BLOCKED" : v.startsWith("PASSED") ? "PASSED" : "";
+    const head = cls ? cls.charAt(0) + v.slice(1).replace(/^[A-Z]+/, m => m.toLowerCase()) : v.charAt(0).toUpperCase() + v.slice(1);
+    const name = String(R.dataset || "").split(/[\\/]/).filter(Boolean).pop() || "";
+    const group = (t, rows) => rows.length ? `<details class="group"><summary>${t} (${rows.length})</summary>${rows.map(r => rowHtml(r, img)).join("")}</details>` : "";
+    return `<div class="verdict ${cls}">${esc(head)}</div><div class="m" title="${esc(R.dataset)}">${esc(name)}</div>
+      ${R.results.length ? `<div class="legend"><span><b>${n("FAIL")}</b> failed</span>${n("WARN") ? `<span><b>${n("WARN")}</b> to look at</span>` : ""}<span><b>${n("PASS")}</b> passed</span><span><b>${n("SKIP")}</b> could not run</span></div>` : ""}
+      ${extra || ""}${(R.rules_applied || []).map(x => `<p class="m">Your rule applied: ${esc(x)}</p>`).join("")}
+      ${fix.length ? `<h3>${n("FAIL") ? "Fix before training" : "Worth a look"}</h3>${fix.map(r => rowHtml(r, img)).join("")}` : ""}
+      ${look.length ? `<h3>Check by eye</h3>${look.map(r => rowHtml(r, img, true)).join("")}` : ""}
+      ${R.explanation ? `<h3>The agent's explanation</h3>${md(R.explanation)}` : ""}
+      ${R.fix_plan ? `<details class="group"><summary>Fix plan (proposed, not applied)</summary>${md(R.fix_plan)}</details>` : ""}
+      ${group("Passed", quiet)}${group("Could not run", by("SKIP"))}`;
+  }
+  return {esc, md, resultHtml, api, onToast, renderNow, renderFeed, filterFeed, dropField, cancel, fmtS};
 })();
 """
