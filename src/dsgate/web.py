@@ -326,7 +326,7 @@ const Kit = (() => {
   // one way to show check results, used by both consoles
   const TITLE = {structure:"Folder structure", images:"Broken images", image_sizes:"Image sizes", labels:"Label files", class_balance:"Every class in every split", empty_ratio:"Share of empty images",
  class_map:"Class names", group_leakage:"Same frame in two splits", tile_overlap:"Overlapping tiles", time_leakage:"Frames too close in time", gps_leakage:"Frames too close on the ground",
- duplicates:"Duplicate images", negatives_source:"Where empty images came from", missing_labels:"Missing labels", class_agreement:"Swapped class names"};
+ duplicates:"Duplicate images", negatives_source:"Where empty images came from", missing_labels:"Missing labels", class_agreement:"Swapped class names", unseen_labels:"Labels the model does not react to"};
   const isImg = a => /\.(jpg|png)$/i.test(a);
   function rowHtml(r, img, look) { return `<div class="row"><span class="st ${look ? "LOOK" : r.status}">${look ? "Look" : r.status.charAt(0) + r.status.slice(1).toLowerCase()}</span><div><div class="nm">${esc(TITLE[r.check] || r.check)}<code>${esc(r.check)}</code></div><div>${esc(r.summary)}</div>
     ${r.details && Object.keys(r.details).length ? `<details><summary>Evidence</summary><pre>${esc(JSON.stringify(r.details, null, 1).slice(0, 4000))}</pre></details>` : ""}

@@ -439,7 +439,7 @@ def run(ds: Dataset, opts: dict, names: list[str] | None = None, rules: dict | N
     return res, notes
 
 
-from .model_checks import check_class_agreement, check_missing_labels  # noqa: E402  (optional detector)
+from .model_checks import check_class_agreement, check_missing_labels, check_unseen_labels  # noqa: E402  (optional detector)
 
 CHECKS = {
     "structure": check_structure,
@@ -457,4 +457,5 @@ CHECKS = {
     "negatives_source": check_negatives_source,
     "missing_labels": check_missing_labels,
     "class_agreement": check_class_agreement,
+    "unseen_labels": check_unseen_labels,
 }

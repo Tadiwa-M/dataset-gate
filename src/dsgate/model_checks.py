@@ -4,7 +4,9 @@ The model is a second opinion, never the judge: it flags things for a person to 
   missing_labels   label-less tiles where the model sees a herd / a very confident animal, and
                    labelled tiles with confident detections no label covers (missed animals);
   class_agreement  for every labelled box, what class does the model call it? A class whose boxes the
-                   model mostly calls one OTHER class points at a swapped id->name map (the Kenya bug).
+                   model mostly calls one OTHER class points at a swapped id->name map (the Kenya bug);
+  unseen_labels    photos where the model reacts to almost none of the labels, although it finds the same
+                   classes elsewhere: the boxes may sit on nothing, or belong to another photo.
 """
 from __future__ import annotations
 
@@ -17,18 +19,25 @@ from .core import Dataset, Result
 
 
 def _predict(ds: Dataset, opts: dict):
-    """Run the detector once per image and cache {(split, stem): (xyxy_norm, conf, cls)} in opts."""
+    """Run the detector once per image and cache {(split, stem): (xyxy_norm, conf, cls)} in opts.
+    Kept down to `seen_conf` (weak reactions, for unseen_labels); the other checks apply their own higher floor."""
     if "_preds" in opts:
         return opts["_preds"]
     from ultralytics import YOLO
     model = YOLO(opts["model"])
-    preds = {}
+    size = int(opts.get("imgsz") or model.overrides.get("imgsz") or 1280)       # the size it was trained at
+    preds, unread = {}, set()
     for t in ds.tiles.itertuples():
-        r = model.predict(t.image, conf=float(opts.get("pred_conf", 0.25)), imgsz=int(opts.get("imgsz", 1280)),
-                          verbose=False, device=opts.get("device", "cpu"))[0]
+        found = model.predict(t.image, conf=min(float(opts.get("pred_conf", 0.25)), float(opts.get("seen_conf", 0.05))), imgsz=size,
+                          verbose=False, device=opts.get("device", "cpu"))
+        if not found:                                            # won't decode: the images check reports it
+            preds[(t.split, t.stem)] = (np.zeros((0, 4)), np.zeros(0), np.zeros(0, int))
+            unread.add((t.split, t.stem))
+            continue
+        r = found[0]
         preds[(t.split, t.stem)] = (r.boxes.xyxyn.cpu().numpy(), r.boxes.conf.cpu().numpy(),
                                     r.boxes.cls.cpu().numpy().astype(int))
-    opts["_preds"] = preds
+    opts["_preds"], opts["_unread"] = preds, unread
     opts["_model_names"] = model.names
     return preds
 
@@ -120,6 +129,8 @@ def check_class_agreement(ds: Dataset, opts: dict) -> Result:
     conf = np.zeros((len(ds.names), len(ds.names)), int)
     for key, (lxy, lcls) in labels.items():
         xy, cf, pc = preds[key]
+        keep = cf >= float(opts.get("pred_conf", 0.25))
+        xy, pc = xy[keep], pc[keep]
         if not len(xy) or not len(lxy):
             continue
         iou = _iou(lxy, xy)
@@ -146,3 +157,60 @@ def check_class_agreement(ds: Dataset, opts: dict) -> Result:
                   {"confusion (rows=label, cols=model)": {ds.names[i]: {ds.names[j]: int(conf[i, j])
                    for j in range(len(ds.names)) if conf[i, j]} for i in range(len(ds.names)) if conf[i].sum()},
                    "issues": issues})
+
+
+def check_unseen_labels(ds: Dataset, opts: dict) -> Result:
+    """Per source photo: the share of labels with any detection (even a weak one, of any class) centred inside them,
+    against what the model manages on the same classes in the OTHER photos of that split (a detector does better on
+    photos it was trained on, so splits are never mixed). Always a WARN, never a FAIL: a hard
+    photo (haze, shade, unusual height) looks the same as a mislabelled one, so a person has to look."""
+    if (r := _ready("unseen_labels", opts)) is not None:
+        return r
+    if ds.folders:
+        return Result("unseen_labels", "SKIP", "needs boxes or outlines, not class folders")
+    preds, labels = _predict(ds, opts), _labels_xyxy(ds)
+    floor, min_n = float(opts.get("seen_conf", 0.05)), int(opts.get("unseen_min_labels", 5))
+    low, usual = float(opts.get("unseen_share", 0.2)), float(opts.get("unseen_expected", 0.5))
+    nc = len(ds.names)
+    photos: dict = {}                                            # (split, photo) -> [labels, seen] per class
+    for t in ds.tiles.itertuples():
+        if (t.split, t.stem) not in labels or (t.split, t.stem) in opts.get("_unread", ()):
+            continue
+        lxy, lcls = labels[(t.split, t.stem)]
+        xy, cf, _ = preds[(t.split, t.stem)]
+        xy = xy[cf >= floor]
+        cx, cy = (xy[:, 0] + xy[:, 2]) / 2, (xy[:, 1] + xy[:, 3]) / 2
+        seen = ((cx >= lxy[:, None, 0]) & (cx <= lxy[:, None, 2]) & (cy >= lxy[:, None, 1])
+                & (cy <= lxy[:, None, 3])).any(1)
+        c = photos.setdefault((t.split, t.frame if isinstance(t.frame, str) else t.stem), np.zeros((2, nc), int))
+        np.add.at(c[0], lcls, 1)
+        np.add.at(c[1], lcls, seen)
+    total = {s: sum((c for (s2, _), c in photos.items() if s2 == s), np.zeros((2, nc), int)) for s in ds.splits}
+    flagged, unjudged = [], []
+    for (split, photo), c in photos.items():
+        n = int(c[0].sum())
+        if n < min_n:
+            continue
+        rest = total[split] - c                                         # leave this photo out of its own yardstick
+        expected = float((c[0] * rest[1] / np.maximum(rest[0], 1)).sum() / n)
+        share = float(c[1].sum() / n)
+        row = {"split": split, "photo": photo, "labels": n, "seen": int(c[1].sum()), "usually_seen": round(expected, 2),
+               "classes": [ds.names[i] for i in np.flatnonzero(c[0])]}
+        if expected < usual:
+            unjudged.append(row)                                 # weak on these classes, or no other photo has them
+        elif share <= low:
+            flagged.append(row)
+    flagged.sort(key=lambda f: f["seen"] - f["usually_seen"] * f["labels"])
+    judged = sum(int(c[0].sum()) >= min_n for c in photos.values()) - len(unjudged)
+    msg = f"{judged} photos with {min_n}+ labels compared"
+    if flagged:
+        f = flagged[0]
+        msg = (f"{len(flagged)} of {judged} photos have labels the model barely reacts to, though it finds the same "
+               f"classes in other photos (worst: {f['photo']}, {f['seen']} of {f['labels']} seen, about "
+               f"{f['usually_seen']:.0%} expected) — look at these labels: wrong, shifted, or a hard photo")
+    elif judged:
+        msg += "; the model reacts to the labels in all of them about as usual"
+    if unjudged:
+        msg += f"; {len(unjudged)} not judged (the model rarely finds their classes in other photos)"
+    return Result("unseen_labels", "WARN" if flagged else "PASS" if judged else "SKIP", msg,
+                  {"flagged": flagged[:60], "not_judged": unjudged[:20]})

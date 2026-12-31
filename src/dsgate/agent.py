@@ -89,6 +89,7 @@ CHECK_HELP = {
     "duplicates": "byte-identical and near-identical images across splits (no inputs)",
     "missing_labels": "label-less tiles a detector thinks hold animals (needs --model at launch)",
     "class_agreement": "classes whose labels a detector mostly calls another class (needs --model at launch)",
+    "unseen_labels": "photos whose labels a detector barely reacts to: wrong or shifted boxes (needs --model at launch)",
     "negatives_source": "empty tiles come only from the searched task named in your rules (needs manifest task column)",
 }
 

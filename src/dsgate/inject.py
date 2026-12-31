@@ -10,6 +10,7 @@ Faults (each mirrors a real failure on aerial survey data):
   class_hole    every instance of one class removed from VAL (its boxes deleted)
   class_swap    two class ids swapped in a share of TRAIN label files (the Kenya bug)
   dropped_labels all boxes removed from some TRAIN tiles (missed animals -> "empty" tiles)
+  moved_labels  every box of one well-labelled TRAIN frame moved off its object (labels of another photo)
   corrupt_image a TRAIN image truncated to half its bytes
 """
 from __future__ import annotations
@@ -149,7 +150,8 @@ def inject(root: str | Path, seed: int = 1, frame_regex: str = r"_\d+_\d+$", onl
         faults.append({"fault": "class_swap", "expect": "class_agreement", "item": f"{ds.names[a]}<->{ds.names[b]}"})
 
     # dropped_labels: empty the label files of 5 labelled train tiles
-    for t in labelled.sample(min(5, len(labelled)), random_state=seed + 3).itertuples() if want("dropped_labels") else []:
+    free = labelled[~labelled.stem.isin({f["item"] for f in faults})]     # don't empty a file with a planted fault
+    for t in free.sample(min(5, len(free)), random_state=seed + 3).itertuples() if want("dropped_labels") else []:
         Path(t.label).write_text("")
         faults.append({"fault": "dropped_labels", "expect": "missing_labels", "item": t.stem})
 
@@ -159,6 +161,24 @@ def inject(root: str | Path, seed: int = 1, frame_regex: str = r"_\d+_\d+$", onl
         b = Path(t.image).read_bytes()
         Path(t.image).write_bytes(b[: len(b) // 2])
         faults.append({"fault": "corrupt_image", "expect": "images", "item": t.stem})
+
+    # moved_labels: mirror the boxes of one train frame, keeping only those that land away from every real box
+    lab = ds.boxes[(ds.boxes.split == "train") & ds.boxes.parse_ok].merge(labelled[["stem", "frame", "label"]], on="stem")
+    used = {f["item"] for f in faults}                             # don't write over another planted fault
+    options = {}
+    for fr, g in lab[~lab.frame.isin(set(lab[lab.stem.isin(used)].frame) | used)].groupby("frame"):
+        new = {}
+        for lbl, b in g.groupby("label"):
+            rows = [(r.cls, 1 - r.cx, 1 - r.cy, r.w, r.h) for r in b.itertuples()]
+            new[lbl] = [r for r in rows if not ((b.cx - r[1]).abs().lt((b.w + r[3]) / 2)
+                                                & (b.cy - r[2]).abs().lt((b.h + r[4]) / 2)).any()]
+        if sum(map(len, new.values())) >= 5:
+            options[fr] = new
+    if options and want("moved_labels"):
+        fr = random.Random(seed + 5).choice(sorted(options))
+        for lbl, rows in options[fr].items():
+            Path(lbl).write_text("\n".join(" ".join(map(str, r)) for r in rows))
+        faults.append({"fault": "moved_labels", "expect": "unseen_labels", "item": fr})
 
     (root / "faults.json").write_text(json.dumps(faults, indent=1))
     return faults

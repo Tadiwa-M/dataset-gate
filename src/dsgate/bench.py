@@ -43,7 +43,8 @@ def bench(src: str, work: str, manifest: str | None = None, model: str | None = 
     scored = []
     for f in faults:
         r = r_bad.get(f["expect"])
-        tripped = r is not None and r.status in ("WARN", "FAIL")
+        crashed = r is not None and r.summary.startswith("check crashed")      # a crash blocks, but it found nothing
+        tripped = r is not None and r.status in ("WARN", "FAIL") and not crashed
         listed = r is not None and f["item"].split("~")[0].split("<->")[0] in json.dumps(r.details, default=str)
         lists_items = r is not None and any(isinstance(v, list) and v for v in r.details.values())
         caught = tripped and (listed or not lists_items or f["fault"] in ("class_hole", "class_swap", "time_leak"))

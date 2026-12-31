@@ -43,9 +43,11 @@ Every check comes from a real failure on aerial wildlife survey data:
 | `duplicates` | byte-identical or near-identical (dHash) images across splits | — |
 | `missing_labels`* | (warns) empty tiles where a detector sees a herd | buffalo herds in "searched, empty" tiles |
 | `class_agreement`* | a class the detector mostly calls another class | Kenya giraffes trained as "zebra" |
+| `unseen_labels`* | (warns) photos where a detector reacts to almost none of the labels, though it finds the same classes elsewhere | two photos full of buffalo labels with almost no buffalo under them |
 
 \* needs a trusted detector: `pip install dsgate[detector]` and `--model weights.pt`. The model is a
-second opinion that flags things for a person; it never decides on its own.
+second opinion that flags things for a person; it never decides on its own. `unseen_labels` can't tell a wrong
+label from a hard photo, and it skips classes the model rarely finds, so look before you delete anything.
 
 Checks are deterministic code — no LLM decides whether data passes. A check that crashes counts as
 FAIL, and a check whose inputs are missing reports SKIP instead of quietly passing.
@@ -65,7 +67,7 @@ time/GPS checks.
 ## Does it work? — `dsgate bench`
 `dsgate bench <clean dataset> --work <dir>` takes a stratified sample, runs the gate (false alarms?),
 plants known faults (frame leak, exact & near duplicates, time leak, corrupt boxes, a class removed
-from val, a swapped class pair, dropped labels, a truncated image), runs it again and scores what it caught.
+from val, a swapped class pair, dropped labels, labels moved off their objects, a truncated image), runs it again and scores what it caught.
 
 ## Agent — `dsgate agent <dataset>`
 A small local LLM (default `qwen2.5:3b` via [Ollama](https://ollama.com), ~2.5 GB, free) drives the gate
