@@ -73,8 +73,9 @@ from val, a swapped class pair, dropped labels, labels moved off their objects, 
 A small local LLM (default `qwen2.5:3b` via [Ollama](https://ollama.com), ~2.5 GB, free) drives the gate
 on an unfamiliar dataset: inspects it, picks checks and options, reads the evidence, and writes a
 plain-English explanation and a fix plan (`agent_report.md`). Guardrails live in code, not the prompt:
-read-only tools; paths confined to the dataset; the model may make checks **stricter, never looser**
-(time gap >= 60 s, radius >= 250 m; a frame regex that groups worse than the default is replaced);
+read-only tools; paths confined to the dataset; the settings that decide a verdict (`--time-gap`,
+`--gps-radius`, `--frame-regex`) come **only from you or the defaults**, and a value from the model is listed in the
+report as a suggestion and not used;
 the **verdict is computed from the checks**, never by the model; **every check runs**: whatever the model
 skips, code runs before the verdict; a **number guard** flags any number in the explanation that no tool
 returned; an explanation that loops or never mentions a check result is dropped and replaced by a

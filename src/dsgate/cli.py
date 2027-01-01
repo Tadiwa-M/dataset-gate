@@ -43,6 +43,9 @@ def main(argv: list[str] | None = None) -> int:
     ag.add_argument("--device", default="cpu")
     ag.add_argument("--out")
     ag.add_argument("--manifest", help="manifest CSV the agent must use")
+    ag.add_argument("--frame-regex", help="as in check; only you can set these three, the model can only suggest")
+    ag.add_argument("--time-gap", type=float, help="as in check (default 60)")
+    ag.add_argument("--gps-radius", type=float, help="as in check (default 250)")
     ev = sub.add_parser("eval", help="score the agent on one-fault scenarios (vs the plain gate)")
     ev.add_argument("--dataset", action="append", required=True, help="clean dataset (repeatable)")
     ev.add_argument("--manifest", action="append", default=[], help="DATASET=CSV manifest for a dataset")
@@ -63,7 +66,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if a.cmd == "agent":
         from .agent import run_agent
-        r = run_agent(a.dataset, a.llm, a.model, a.device, a.out, manifest=a.manifest)
+        r = run_agent(a.dataset, a.llm, a.model, a.device, a.out, manifest=a.manifest,
+                      frame_regex=a.frame_regex, time_gap_s=a.time_gap, gps_radius_m=a.gps_radius)
         return 1 if r["verdict"] == "BLOCKED" else 0
     if a.cmd == "eval":
         from .evaluate import evaluate

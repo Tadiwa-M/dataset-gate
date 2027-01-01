@@ -3,10 +3,12 @@
 What the model may do (tools, all read-only):
   inspect_dataset     what's in the folder: splits, counts, classes, file naming, candidate manifests
   list_checks         every check and what it needs
-  run_checks          run chosen checks with chosen options (validated by code)
+  run_checks          run chosen checks; it may suggest settings, but the checks use yours or the defaults
   check_details       the evidence behind one check's result
   write_fix_plan      save a markdown fix plan next to the report (never touches the data)
 Guardrails, enforced in code, not in the prompt:
+  * the settings that decide a verdict (time gap, GPS radius, frame regex) come only from a person or the
+    defaults; a value from the model is recorded as a suggestion and not used;
   * paths must live inside the dataset folder; unknown checks/options are rejected;
   * at most MAX_STEPS tool calls; every answer is streamed and capped, so a looping model can't hang a run;
   * the VERDICT is computed from the check results by code and stamped on the report after the
@@ -30,6 +32,7 @@ from .core import load
 
 OLLAMA = "http://localhost:11434/api/chat"
 MAX_STEPS = 10
+DEFAULT_REGEX = r"_\d+_\d+$"
 SYSTEM = """You are dsgate's dataset auditor. Before anyone trains an object detector, you check the dataset
 for problems that make training results lie: leakage between train/val/test (shared frames, frames
 captured seconds apart, duplicate images), broken or wrong labels, classes missing from a split, and
@@ -97,12 +100,20 @@ CHECK_HELP = {
 class Session:
     """Holds the dataset, options fixed at launch, and every check result the model has produced."""
 
-    def __init__(self, root: Path, out: Path, model: str | None, device: str, manifest: str | None = None):
+    def __init__(self, root: Path, out: Path, model: str | None, device: str, manifest: str | None = None,
+                 frame_regex: str | None = None, time_gap_s: float | None = None, gps_radius_m: float | None = None):
         self.root, self.out = root.resolve(), out
         self.manifest = Path(manifest).resolve() if manifest else None
         from . import rules as rules_mod
         self.rules = rules_mod.load()
         self.base = {"out_dir": str(out), "model": model, "device": device, **rules_mod.check_opts(self.rules)}
+        # a person's settings or the defaults; your rules can only raise the radius. The model can't change these.
+        self.frame_regex = DEFAULT_REGEX if frame_regex is None else frame_regex
+        re.compile(self.frame_regex)
+        self.base["time_gap_s"] = 60.0 if time_gap_s is None else float(time_gap_s)
+        self.base["gps_radius_m"] = max(250.0 if gps_radius_m is None else float(gps_radius_m),
+                                        float(self.base.get("gps_radius_m", 0)))
+        self.suggestions: dict[str, str] = {}
         self.rule_notes: list[str] = []
         self.results: dict[str, checks.Result] = {}
         self.plan: str | None = None
@@ -154,26 +165,16 @@ class Session:
         if man and not man.is_file():
             return {"error": f"manifest '{manifest}' not found"}
         self.manifest = man
-        default_rx = r"_\d+_\d+$"
-        rx = default_rx if not frame_regex else frame_regex
-        re.compile(rx)                                           # reject a broken regex early
+        used = {"frame_regex": self.frame_regex, "time_gap_s": self.base["time_gap_s"],
+                "gps_radius_m": self.base["gps_radius_m"]}
         notes = {}
-        if rx != default_rx:                                     # model's regex must group at least as well
-            mine = load(self.root, man, rx).tiles
-            base = load(self.root, man, default_rx).tiles
-            if mine.frame.nunique() > base.frame.nunique():
-                notes["frame_regex"] = (f"your regex left {mine.frame.nunique()} frames vs {base.frame.nunique()} "
-                                        f"with the default — it is not grouping tiles; using the default")
-                rx = default_rx
-        ds = load(self.root, man, rx)
-        # the model may make checks stricter, never looser than the defaults
-        gap = max(float(time_gap_s or 0), 60.0)
-        rad = max(float(gps_radius_m or 0), float(self.base.get("gps_radius_m", 250.0)), 250.0)
-        if time_gap_s and float(time_gap_s) < 60:
-            notes["time_gap_s"] = f"{time_gap_s} s is looser than the 60 s minimum; using 60 s"
-        if gps_radius_m and float(gps_radius_m) < 250:
-            notes["gps_radius_m"] = f"{gps_radius_m} m is looser than the 250 m minimum; using 250 m"
-        opts = {**self.base, "time_gap_s": gap, "gps_radius_m": rad}
+        for k, v in (("frame_regex", frame_regex), ("time_gap_s", time_gap_s), ("gps_radius_m", gps_radius_m)):
+            if v in (None, "") or v == used[k]:
+                continue
+            notes[k] = f"the model suggested {k} = {str(v)[:80]}; not used, the check ran with {used[k]}"
+        self.suggestions.update(notes)
+        ds = load(self.root, man, self.frame_regex)
+        opts = dict(self.base)
         out = {"_guardrail_notes": notes} if notes else {}
         for n in names:
             try:
@@ -305,8 +306,10 @@ def _short(name: str, res_json: str) -> str:
 
 def run_agent(dataset: str, llm: str = "qwen2.5:3b", model: str | None = None, device: str = "cpu",
               out: str | None = None, verbose: bool = True, on_event=None, should_stop=None,
-              manifest: str | None = None) -> dict:
-    """on_event(dict) gets every step as it happens: kind is stage | thinking | reason | tool | result | warn."""
+              manifest: str | None = None, frame_regex: str | None = None, time_gap_s: float | None = None,
+              gps_radius_m: float | None = None) -> dict:
+    """frame_regex, time_gap_s and gps_radius_m are a person's settings (None: the defaults).
+    on_event(dict) gets every step as it happens: kind is stage | thinking | reason | tool | result | warn."""
     def emit(kind: str, **kw):
         if on_event:
             on_event({"kind": kind, **kw})
@@ -321,7 +324,7 @@ def run_agent(dataset: str, llm: str = "qwen2.5:3b", model: str | None = None, d
     root = Path(dataset)
     outp = Path(out) if out else root / "_dsgate"
     outp.mkdir(parents=True, exist_ok=True)
-    s = Session(root, outp, model, device, manifest)
+    s = Session(root, outp, model, device, manifest, frame_regex, time_gap_s, gps_radius_m)
     msgs = [{"role": "system", "content": SYSTEM},
             {"role": "user", "content": f"Audit the dataset at {root.name} before training."
              + (" A manifest was given and is used automatically." if manifest else "")}]
@@ -401,7 +404,8 @@ def run_agent(dataset: str, llm: str = "qwen2.5:3b", model: str | None = None, d
     if final:
         emit("stage", stage="Summary", text="explanation written")
     # number guard: every number the model states must appear somewhere in what the tools returned
-    evidence = json.dumps([e["result"] for e in s.log], default=str)
+    evidence = json.dumps([[e["result"] for e in s.log],                    # and the checks code ran itself
+                           [(r.summary, r.details) for r in s.results.values()]], default=str)
     nums = set(re.findall(r"(?<![\w.])\d[\d,]*(?:\.\d+)?%?", final))
     unverified = sorted(n for n in nums if n.rstrip("%").replace(",", "") not in evidence
                         and len(n.rstrip("%").replace(",", "")) > 1)
@@ -421,6 +425,8 @@ def run_agent(dataset: str, llm: str = "qwen2.5:3b", model: str | None = None, d
                    f"may be wrong: {', '.join(unverified)}. Trust the table above."]
     if s.rule_notes:
         md += ["", "## Your rules applied (by code)", ""] + [f"- {n}" for n in s.rule_notes]
+    if s.suggestions:
+        md += ["", "## Settings the model suggested (not used)", ""] + [f"- {n}" for n in s.suggestions.values()]
     if s.plan:
         md += ["", "## Fix plan (proposed, not applied)", "", s.plan.strip()]
     md += ["", f"_LLM: {llm} · tool calls: {steps} · fallback: {fallback} · {time.time() - t0:.0f} s_"]
@@ -431,4 +437,5 @@ def run_agent(dataset: str, llm: str = "qwen2.5:3b", model: str | None = None, d
         print(f"\nVERDICT {v} — {outp / 'agent_report.md'}")
     return {"verdict": v, "steps": steps, "fallback": fallback, "explanation": final, "out": str(outp),
             "unverified_numbers": unverified, "stalled": stalled, "facts": facts, "skipped_by_model": skipped,
-            "explanation_dropped": dropped, "seconds": round(time.time() - t0, 1)}
+            "explanation_dropped": dropped, "suggestions": s.suggestions,
+             "seconds": round(time.time() - t0, 1)}
